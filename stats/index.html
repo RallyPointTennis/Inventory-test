@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Stock at a glance</title>
+<style>
+/* the statistics page's own colours and type, so the two look like one page */
+*{box-sizing:border-box}
+body{margin:0;background:#fbfaf7;color:#1f2937;font:18px/1.4 Arial,sans-serif;overflow-wrap:anywhere}
+header{background:#0d1d38;border-bottom:4px solid #3e9b57;padding:16px}
+h1{font-size:24px;line-height:1.35;color:#fff;max-width:1048px;margin:0 auto}
+main{max-width:1080px;margin:0 auto;padding:16px}
+h2{font-size:24px;color:#13294b;margin:0 0 8px}
+p{margin:0 0 16px}
+button,a{display:block;width:100%;max-width:480px;min-height:48px;margin:8px 0;padding:11px 16px;font:bold 18px/1.4 Arial,sans-serif;text-align:left;text-decoration:none;color:#13294b;background:#fff;border:1px solid #13294b;border-radius:8px;cursor:pointer}
+.go{background:#13294b;color:#fff}
+button:focus-visible,a:focus-visible{outline:3px solid #1d6fc4;outline-offset:2px}
+</style></head>
+<body>
+<div id="band" style="background:#faf050;color:#13294b;font:16px/1.45 Arial,sans-serif;padding:10px 16px;border-bottom:3px solid #13294b;text-align:center"><b style="letter-spacing:.06em">TEST COPY</b> · nothing here changes the real stock</div>
+<header><h1>Stock at a glance</h1></header>
+<main id="w" aria-live="polite"></main>
+<script>
+// This page only reads: the device code the Inventory-test page keeps (rpt_tok), and the TEST door's answer. It keeps nothing and changes no key.
+var DOOR = 'https://script.google.com/macros/s/AKfycbyy3S64Z3nbJ3wonF1pw6maFz9FXZX1jo77xgyIOHdxL9P2cwiup0ReADAw59vPUY_J/exec';
+var NONE = 'This device has not been let in yet - scan the key at the desk', OFF = 'This device was turned off at the desk';   // the door's own words
+var W = document.getElementById('w'), T = 0;
+function say(head, text, again, jobs) {
+  W.innerHTML = '<h2></h2><p></p>' + (again ? '<button class="go" id="ag">Try Again</button>' : '') + (jobs ? '<a href="../jobs/"' + (again ? '' : ' class="go"') + '>Open the Jobs page</a>' : '');
+  W.children[0].textContent = head; W.children[1].textContent = text;
+  if (again) document.getElementById('ag').onclick = function () { location.reload(); };
+}
+function end(head, text, again) { clearTimeout(T); say(head, text, again, true); }
+function refused(m) {
+  if (m === NONE) return end('This device has not been let in yet', 'Open the Jobs page first. It shows how to let this device in. Then open this page again.');
+  if (m === OFF) return end('This device was turned off', 'It was turned off at the desk. Ask there to have it turned back on.');
+  end('The stock could not be read', 'Try again in a minute.', true);
+}
+function show(html) {
+  // only the statistics page is drawn, and it has no script in it. A door that is not updated yet answers with the Jobs page, which has.
+  if (typeof html !== 'string' || html.indexOf('<body>') < 0 || /<script/i.test(html)) return refused('');
+  clearTimeout(T);
+  html = html.replace('<body>', function (b) { return b + document.getElementById('band').outerHTML; });
+  document.open(); document.write(html); document.close();
+  back();   // once more: document.open takes the first one off
+}
+// coming back to this page asks the door again: a device let in or turned off since must not see the old answer
+function back() { window.addEventListener('pageshow', function (e) { if (e.persisted) location.reload(); }); }
+function ask() {
+  var tok = null;
+  try { tok = localStorage.getItem('rpt_tok'); } catch (e) { return end('This browser keeps nothing for this page', 'So the page cannot tell which device this is. Allow site data for this page, then try again.', true); }
+  if (!tok) return refused(NONE);
+  say('Opening', 'Reading the sheet.');
+  T = setTimeout(function () {
+    say('Still opening', 'The sheet is slow right now.', false, true);
+    T = setTimeout(function () { say('Still opening', 'The sheet is very slow right now. Keep waiting, or try again.', true, true); }, 15000);
+  }, 10000);
+  // the code goes in the body, never in an address: a browser writes the address of a failed request in its log
+  fetch(DOOR, {method: 'POST', body: JSON.stringify({fn: 'page', page: 'stats', t: tok})}).then(function (r) {
+    return r.json().then(function (a) { if (a && a.ok === true) show(a.html); else refused(a && a.error); }, function () { refused(''); });
+  }, function () { end('The sheet could not be reached', 'There is no signal, or the sheet does not answer. Check the wifi, then try again.', true); });
+}
+back();
+ask();
+</script>
+</body></html>
